@@ -1,5 +1,6 @@
 const User = require('../models/user.model');
 const ROLES = require('../constants/roles');
+const XLSX = require('xlsx');
 const { BASE_URL } = require('../config/env');
 
 const addProfileImageUrl = (user) => {
@@ -170,4 +171,94 @@ const getUserById = async (userId) => {
   return addProfileImageUrl(user);
 };
 
-module.exports = { createUser, updateUser, getProfile, updateProfile, getAllStudents, getAllFaculty, getUserById };
+const COLUMN_MAP = {
+  name: 'name',
+  email: 'email',
+  'enrollment no': 'rollNo',
+  'enrollmentno': 'rollNo',
+  'roll no': 'rollNo',
+  'rollno': 'rollNo',
+  semester: 'semester',
+  'gr no': 'grNo',
+  'grno': 'grNo',
+  phone: 'phone',
+  gender: 'gender',
+  dob: 'dob',
+  'date of birth': 'dob',
+};
+
+const bulkCreate = async (file, departmentId) => {
+  if (!file) {
+    const err = new Error('Excel file is required');
+    err.status = 400;
+    throw err;
+  }
+
+  const workbook = file.path
+    ? XLSX.readFile(file.path)
+    : XLSX.read(file.buffer, { type: 'buffer' });
+  const sheet = workbook.Sheets[workbook.SheetNames[0]];
+  const rawRows = XLSX.utils.sheet_to_json(sheet, { defval: '' });
+
+  if (rawRows.length === 0) {
+    const err = new Error('Excel file is empty');
+    err.status = 400;
+    throw err;
+  }
+
+  const rows = rawRows.map(raw => {
+    const mapped = {};
+    for (const [key, value] of Object.entries(raw)) {
+      const normalized = key.toLowerCase().trim();
+      const field = COLUMN_MAP[normalized];
+      if (field) mapped[field] = String(value).trim();
+    }
+    return mapped;
+  });
+
+  const created = [];
+  const skipped = [];
+  const failed = [];
+
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    const rowNum = i + 2;
+
+    if (!row.name || !row.email || !row.rollNo) {
+      failed.push({ row: rowNum, email: row.email || '', reason: 'Missing name, email, or enrollment no' });
+      continue;
+    }
+
+    try {
+      const existing = await User.findOne({ email: row.email.toLowerCase() });
+      if (existing) {
+        skipped.push({ row: rowNum, email: row.email, reason: 'Email already exists' });
+        continue;
+      }
+
+      const userData = {
+        name: row.name,
+        email: row.email,
+        role: ROLES.STUDENT,
+        rollNo: row.rollNo,
+        departmentId: departmentId || undefined,
+      };
+
+      if (row.semester) userData.semester = parseInt(row.semester, 10) || undefined;
+      if (row.grNo) userData.grNo = row.grNo;
+      if (row.phone) userData.phone = row.phone;
+      if (row.gender) userData.gender = row.gender.toUpperCase();
+      if (row.dob) userData.dob = row.dob;
+
+      const user = new User(userData);
+      await user.save();
+      created.push({ row: rowNum, email: row.email, name: row.name });
+    } catch (err) {
+      failed.push({ row: rowNum, email: row.email || '', reason: err.message });
+    }
+  }
+
+  return { total: rows.length, created: created.length, skipped: skipped.length, failed: failed.length, details: { created, skipped, failed } };
+};
+
+module.exports = { createUser, updateUser, getProfile, updateProfile, getAllStudents, getAllFaculty, getUserById, bulkCreate };

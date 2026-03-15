@@ -14,6 +14,7 @@ router.get('/me', userController.getProfile);
 router.patch('/me', upload.single('profileImage'), validate({ body: updateProfileSchema }), userController.updateProfile);
 
 router.post('/', authorize(ROLES.FACULTY), upload.single('profileImage'), validate({ body: createUserSchema }), userController.createUser);
+router.post('/bulk', authorize(ROLES.FACULTY), upload.single('file'), userController.bulkCreate);
 router.get('/', authorize(ROLES.FACULTY), userController.getAllStudents);
 router.get('/faculty', authorize(ROLES.FACULTY), userController.getAllFaculty);
 router.get('/:id', authorize(ROLES.FACULTY), validate({ params: objectIdParam }), userController.getUserById);

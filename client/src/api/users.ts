@@ -44,3 +44,25 @@ export const updateMyProfile = async (formData: FormData) => {
   });
   return data.data;
 };
+
+export interface BulkCreateResult {
+  total: number;
+  created: number;
+  skipped: number;
+  failed: number;
+  details: {
+    created: { row: number; email: string; name: string }[];
+    skipped: { row: number; email: string; reason: string }[];
+    failed: { row: number; email: string; reason: string }[];
+  };
+}
+
+export const bulkCreateUsers = async (file: File, departmentId?: string) => {
+  const fd = new FormData();
+  fd.append("file", file);
+  if (departmentId) fd.append("departmentId", departmentId);
+  const { data } = await api.post<ApiResponse<BulkCreateResult>>("/api/users/bulk", fd, {
+    headers: { "Content-Type": "multipart/form-data" },
+  });
+  return data.data;
+};

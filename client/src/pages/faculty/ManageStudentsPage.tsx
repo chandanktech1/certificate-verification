@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { toast } from "sonner";
-import { getAllStudents, createUser, updateUser } from "@/api/users";
+import { getAllStudents, createUser, updateUser, bulkCreateUsers, type BulkCreateResult } from "@/api/users";
 import { getDepartments } from "@/api/departments";
 import type { Department } from "@/types";
 import { Button } from "@/components/ui/button";
@@ -37,7 +37,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
-import { Plus, Users, Pencil, Camera } from "lucide-react";
+import { Plus, Users, Pencil, Camera, Upload, Download, FileSpreadsheet, CheckCircle2, XCircle, AlertCircle } from "lucide-react";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type StudentUser = any;
@@ -66,6 +66,11 @@ export default function ManageStudentsPage() {
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [bulkFile, setBulkFile] = useState<File | null>(null);
+  const [bulkDeptId, setBulkDeptId] = useState("");
+  const [bulkUploading, setBulkUploading] = useState(false);
+  const [bulkResult, setBulkResult] = useState<BulkCreateResult | null>(null);
 
   const fetchData = async () => {
     try {
@@ -171,6 +176,42 @@ export default function ManageStudentsPage() {
     }
   };
 
+  const handleBulkUpload = async () => {
+    if (!bulkFile) {
+      toast.error("Please select an Excel file");
+      return;
+    }
+    setBulkUploading(true);
+    setBulkResult(null);
+    try {
+      const result = await bulkCreateUsers(bulkFile, bulkDeptId || undefined);
+      setBulkResult(result);
+      if (result.created > 0) fetchData();
+    } catch {
+      /* handled by interceptor */
+    } finally {
+      setBulkUploading(false);
+    }
+  };
+
+  const resetBulk = () => {
+    setBulkFile(null);
+    setBulkDeptId("");
+    setBulkResult(null);
+  };
+
+  const downloadTemplate = () => {
+    const headers = ["Name", "Email", "Enrollment No", "Semester", "GR No", "Phone", "Gender", "DOB"];
+    const csv = headers.join(",") + "\n";
+    const blob = new Blob([csv], { type: "text/csv" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "students_template.csv";
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   const studentFormFields = (
     <div className="space-y-4">
       <input ref={fileRef} type="file" accept="image/jpeg,image/png" className="hidden" onChange={handleImageChange} />
@@ -251,20 +292,104 @@ export default function ManageStudentsPage() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <h1 className="text-3xl font-bold tracking-tight">Manage Students</h1>
-        <Dialog open={createOpen} onOpenChange={(o) => { setCreateOpen(o); if (!o) resetForm(); }}>
-          <DialogTrigger asChild>
-            <Button><Plus className="mr-2 h-4 w-4" />Add Student</Button>
-          </DialogTrigger>
-          <DialogContent className="max-h-[90vh] overflow-y-auto">
-            <DialogHeader><DialogTitle>Add Student</DialogTitle></DialogHeader>
-            {studentFormFields}
-            <DialogFooter>
-              <Button onClick={handleCreate} disabled={submitting} className="w-full">
-                {submitting ? "Adding..." : "Add Student"}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+        <div className="flex gap-2">
+          <Dialog open={bulkOpen} onOpenChange={(o) => { setBulkOpen(o); if (!o) resetBulk(); }}>
+            <DialogTrigger asChild>
+              <Button variant="outline"><Upload className="mr-2 h-4 w-4" />Import Excel</Button>
+            </DialogTrigger>
+            <DialogContent className="max-h-[90vh] overflow-y-auto">
+              <DialogHeader><DialogTitle className="flex items-center gap-2"><FileSpreadsheet className="h-5 w-5" />Bulk Import Students</DialogTitle></DialogHeader>
+              {!bulkResult ? (
+                <div className="space-y-4">
+                  <div className="space-y-2">
+                    <Label>Excel / CSV File *</Label>
+                    <Input type="file" accept=".xlsx,.xls,.csv" onChange={(e) => setBulkFile(e.target.files?.[0] || null)} />
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Department (applied to all)</Label>
+                    <Select value={bulkDeptId} onValueChange={setBulkDeptId}>
+                      <SelectTrigger><SelectValue placeholder="Select department" /></SelectTrigger>
+                      <SelectContent>
+                        {departments.map((dept) => (
+                          <SelectItem key={dept._id} value={dept._id}>{dept.name}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="rounded-md border p-3 text-sm text-muted-foreground">
+                    <p className="font-medium text-foreground mb-1">Expected columns:</p>
+                    <p>Name, Email, Enrollment No, Semester, GR No, Phone, Gender, DOB</p>
+                    <Button variant="link" size="sm" className="h-auto p-0 mt-1" onClick={downloadTemplate}>
+                      <Download className="mr-1 h-3 w-3" />Download template
+                    </Button>
+                  </div>
+                  <DialogFooter>
+                    <Button onClick={handleBulkUpload} disabled={bulkUploading || !bulkFile} className="w-full">
+                      {bulkUploading ? "Uploading..." : "Import Students"}
+                    </Button>
+                  </DialogFooter>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  <div className="grid grid-cols-3 gap-3 text-center">
+                    <div className="rounded-lg border p-3">
+                      <CheckCircle2 className="mx-auto h-5 w-5 text-green-600 mb-1" />
+                      <p className="text-2xl font-bold">{bulkResult.created}</p>
+                      <p className="text-xs text-muted-foreground">Created</p>
+                    </div>
+                    <div className="rounded-lg border p-3">
+                      <AlertCircle className="mx-auto h-5 w-5 text-yellow-600 mb-1" />
+                      <p className="text-2xl font-bold">{bulkResult.skipped}</p>
+                      <p className="text-xs text-muted-foreground">Skipped</p>
+                    </div>
+                    <div className="rounded-lg border p-3">
+                      <XCircle className="mx-auto h-5 w-5 text-red-600 mb-1" />
+                      <p className="text-2xl font-bold">{bulkResult.failed}</p>
+                      <p className="text-xs text-muted-foreground">Failed</p>
+                    </div>
+                  </div>
+                  {bulkResult.details.skipped.length > 0 && (
+                    <div className="text-sm">
+                      <p className="font-medium mb-1">Skipped (already exist):</p>
+                      <div className="max-h-32 overflow-y-auto rounded border p-2 space-y-1">
+                        {bulkResult.details.skipped.map((s, i) => (
+                          <p key={i} className="text-muted-foreground">Row {s.row}: {s.email}</p>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {bulkResult.details.failed.length > 0 && (
+                    <div className="text-sm">
+                      <p className="font-medium mb-1 text-red-600">Failed:</p>
+                      <div className="max-h-32 overflow-y-auto rounded border p-2 space-y-1">
+                        {bulkResult.details.failed.map((f, i) => (
+                          <p key={i} className="text-muted-foreground">Row {f.row}: {f.reason}</p>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  <DialogFooter>
+                    <Button variant="outline" onClick={() => { resetBulk(); setBulkOpen(false); }} className="w-full">Close</Button>
+                  </DialogFooter>
+                </div>
+              )}
+            </DialogContent>
+          </Dialog>
+          <Dialog open={createOpen} onOpenChange={(o) => { setCreateOpen(o); if (!o) resetForm(); }}>
+            <DialogTrigger asChild>
+              <Button><Plus className="mr-2 h-4 w-4" />Add Student</Button>
+            </DialogTrigger>
+            <DialogContent className="max-h-[90vh] overflow-y-auto">
+              <DialogHeader><DialogTitle>Add Student</DialogTitle></DialogHeader>
+              {studentFormFields}
+              <DialogFooter>
+                <Button onClick={handleCreate} disabled={submitting} className="w-full">
+                  {submitting ? "Adding..." : "Add Student"}
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+        </div>
       </div>
 
       <Dialog open={editOpen} onOpenChange={(o) => { setEditOpen(o); if (!o) { resetForm(); setEditId(null); } }}>

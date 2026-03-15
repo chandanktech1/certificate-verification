@@ -64,4 +64,13 @@ const updateProfile = async (req, res) => {
   }
 };
 
-module.exports = { createUser, updateUser, getAllStudents, getAllFaculty, getUserById, getProfile, updateProfile };
+const bulkCreate = async (req, res) => {
+  try {
+    const result = await userService.bulkCreate(req.file, req.body.departmentId);
+    return success(res, result, `Bulk import complete: ${result.created} created, ${result.skipped} skipped, ${result.failed} failed`, 201);
+  } catch (err) {
+    return error(res, err.message, err.status || 500);
+  }
+};
+
+module.exports = { createUser, updateUser, getAllStudents, getAllFaculty, getUserById, getProfile, updateProfile, bulkCreate };
