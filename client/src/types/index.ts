@@ -43,6 +43,12 @@ export interface Certificate {
   status: "PENDING" | "APPROVED" | "REJECTED";
   verifiedBy?: User;
   remarks?: string;
+  autoVerification?: {
+    status: "VERIFIED" | "FAILED" | "NOT_FOUND";
+    verificationUrl?: string;
+    provider?: string;
+    checkedAt?: string;
+  };
   statusHistory: StatusHistoryEntry[];
   createdAt: string;
 }

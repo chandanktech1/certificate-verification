@@ -64,6 +64,16 @@ const certificateSchema = new mongoose.Schema({
     ref: 'User',
   },
   remarks: String,
+  autoVerification: {
+    status: {
+      type: String,
+      enum: ['VERIFIED', 'FAILED', 'NOT_FOUND'],
+      default: 'NOT_FOUND',
+    },
+    verificationUrl: String,
+    provider: String,
+    checkedAt: Date,
+  },
   statusHistory: [statusHistorySchema],
   createdAt: {
     type: Date,

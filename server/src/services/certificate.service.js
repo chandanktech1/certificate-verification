@@ -1,7 +1,9 @@
+const path = require('path');
 const Certificate = require('../models/certificate.model');
 const User = require('../models/user.model');
 const STATUS = require('../constants/certificateStatus');
 const { BASE_URL } = require('../config/env');
+const { autoVerifyCertificate } = require('../utils/pdfVerification');
 
 const addFullUrl = (certificate) => {
   if (!certificate) return certificate;
@@ -41,6 +43,13 @@ const create = async (studentId, data, file) => {
   });
 
   await certificate.save();
+
+  if (file.mimetype === 'application/pdf') {
+    const filePath = path.join(process.cwd(), 'uploads', file.filename);
+    certificate.autoVerification = await autoVerifyCertificate(filePath, certificate);
+    await certificate.save();
+  }
+
   return addFullUrl(certificate);
 };
 
