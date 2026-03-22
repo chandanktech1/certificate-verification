@@ -88,6 +88,7 @@ export default function UploadCertificatePage() {
                 value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
                 placeholder="Full name as on certificate"
+                disabled
               />
             </div>
 
